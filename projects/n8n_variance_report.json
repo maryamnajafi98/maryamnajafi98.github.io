@@ -1,0 +1,179 @@
+{
+  "name": "Budget variance report with AI summary (Italy)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 5,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "a1",
+      "name": "Every month, day 5",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://maryamnajafi98.github.io/projects/italy_budget_2025.csv",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "a2",
+      "name": "Get budget data (CSV)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {}
+      },
+      "id": "a3",
+      "name": "Read CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final budget vs commitments for every ministry, flag anything more than 5% off\nconst rows = $input.all().map(i => i.json);\nconst out = rows.map(r => {\n  const budget = Number(r['Final budget 2025 €m']);\n  const actual = Number(r['Actual (commitments) 2025 €m']);\n  const prev = Number(r['Actual (commitments) 2024 €m']);\n  const variance = actual - budget;\n  return {\n    ministry: r['Ministry'],\n    budget, actual, variance,\n    variance_pct: budget ? +(variance / budget * 100).toFixed(1) : null,\n    execution_rate: budget ? +(actual / budget * 100).toFixed(1) : null,\n    change_vs_last_year: actual - prev,\n    flag: Math.abs(variance / budget) > 0.05 ? 'CHECK' : 'OK'\n  };\n}).sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance));\nconst totB = out.reduce((s, r) => s + r.budget, 0);\nconst totA = out.reduce((s, r) => s + r.actual, 0);\nreturn [{ json: {\n  total_budget: totB, total_actual: totA, total_variance: totA - totB,\n  total_variance_pct: +((totA - totB) / totB * 100).toFixed(1),\n  top5: out.slice(0, 5), flagged: out.filter(r => r.flag === 'CHECK').map(r => r.ministry),\n  table: out\n} }];"
+      },
+      "id": "a4",
+      "name": "Calculate variances",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a financial controller. Write short, factual management commentary. Use only the numbers you are given. Do not guess causes; list questions to check instead."
+            },
+            {
+              "content": "=Write a management summary of this budget-versus-actual data in 5 bullet points (max 120 words), then 3 follow-up questions for the ministries' budget offices.\nData: {{ JSON.stringify({ total_variance: $json.total_variance, total_variance_pct: $json.total_variance_pct, top5: $json.top5, flagged: $json.flagged }) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "a5",
+      "name": "AI management summary",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "you@company.com",
+        "subject": "Budget variance report – Italy state budget",
+        "message": "={{ $json.message.content }}",
+        "options": {}
+      },
+      "id": "a6",
+      "name": "Email the report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every month, day 5": {
+      "main": [
+        [
+          {
+            "node": "Get budget data (CSV)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get budget data (CSV)": {
+      "main": [
+        [
+          {
+            "node": "Read CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV": {
+      "main": [
+        [
+          {
+            "node": "Calculate variances",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate variances": {
+      "main": [
+        [
+          {
+            "node": "AI management summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI management summary": {
+      "main": [
+        [
+          {
+            "node": "Email the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "pinData": {}
+}
