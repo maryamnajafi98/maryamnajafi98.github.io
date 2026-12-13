@@ -1,0 +1,196 @@
+{
+  "name": "Personalised campaign emails per customer segment (AI drafts for review)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "m1",
+      "name": "Start: new campaign",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://maryamnajafi98.github.io/projects/campaign_brief.csv",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "m2",
+      "name": "Get campaign brief (CSV)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {}
+      },
+      "id": "m3",
+      "name": "Read CSV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One brief per customer segment. Only these facts may be used by the AI step.\nconst rows = $input.all().map(i => i.json);\nreturn rows\n  .filter(r => Number(r.selected_for_contact) > 0)\n  .map(r => ({ json: {\n    segment: r.segment,\n    recipients: Number(r.selected_for_contact),\n    facts: {\n      average_spend_2_years: Number(r.avg_spend) + ' MU',\n      top_categories: r.top_category + ' and ' + r.second_category,\n      children_at_home_avg: Number(r.avg_children),\n      deal_purchases_avg: Number(r.deals_per_customer),\n      response_to_last_campaign: r.last_response_pct + '%'\n    },\n    offer: r.offer,\n    tone: r.tone\n  }}));"
+      },
+      "id": "m4",
+      "name": "Build segment briefs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You write short marketing emails for a food and wine retailer. Use only the facts and the offer you are given. Never invent prices, discounts, deadlines or products. Do not mention data, segments or scores to the customer. Answer only with JSON: {\"subject\": \"...\", \"body\": \"...\"}."
+            },
+            {
+              "content": "=Write one email for the customer group \"{{ $json.segment }}\". Tone: {{ $json.tone }}. Offer: {{ $json.offer }}. Facts about this group: {{ JSON.stringify($json.facts) }}. Subject max 8 words. Body max 90 words, start with 'Hi {first_name},' and end with one clear call to action."
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "m5",
+      "name": "AI writes the email",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read the AI answer, check it, and prepare one draft per segment for human review.\nconst briefs = $('Build segment briefs').all();\nreturn $input.all().map((item, i) => {\n  const b = briefs[i].json;\n  let raw = item.json.message?.content ?? item.json.content ?? '';\n  if (typeof raw !== 'string') raw = JSON.stringify(raw);\n  let out;\n  try { out = JSON.parse(raw); } catch (e) { out = { subject: 'CHECK: AI answer was not valid JSON', body: raw }; }\n  const words = (out.body || '').split(/\\s+/).filter(Boolean).length;\n  const issues = [];\n  if (words > 110) issues.push('longer than 110 words');\n  if (/%/.test(out.body) && !/%/.test(b.offer)) issues.push('mentions a discount that is not in the offer');\n  return { json: {\n    segment: b.segment, recipients: b.recipients,\n    subject: out.subject, body: out.body,\n    check: issues.length ? 'REVIEW: ' + issues.join(', ') : 'OK'\n  }};\n});"
+      },
+      "id": "m6",
+      "name": "Check the drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=[{{ $json.check }}] {{ $json.segment }} ({{ $json.recipients }} customers): {{ $json.subject }}",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "m7",
+      "name": "Save as Gmail draft for review",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start: new campaign": {
+      "main": [
+        [
+          {
+            "node": "Get campaign brief (CSV)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get campaign brief (CSV)": {
+      "main": [
+        [
+          {
+            "node": "Read CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV": {
+      "main": [
+        [
+          {
+            "node": "Build segment briefs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build segment briefs": {
+      "main": [
+        [
+          {
+            "node": "AI writes the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI writes the email": {
+      "main": [
+        [
+          {
+            "node": "Check the drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the drafts": {
+      "main": [
+        [
+          {
+            "node": "Save as Gmail draft for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

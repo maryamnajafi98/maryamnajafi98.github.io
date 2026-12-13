@@ -1,0 +1,5 @@
+segment,customers,selected_for_contact,avg_spend,avg_income,last_response_pct,avg_children,deals_per_customer,main_channel,top_category,second_category,offer,tone
+Premium buyers,456,158,1340,77921,28.3,0.1,1.0,store,Wine,Meat,"Early access to the new wine and gourmet selection, no discount","warm, premium, short"
+Mid-income regulars,535,111,816,60073,11.4,1.0,2.5,store,Wine,Meat,"Recommendations based on their wine and meat purchases, plus double loyalty points this month","friendly, practical"
+Deal-seeking families,211,55,575,50521,18.0,1.6,6.6,store,Wine,Meat,Family bundle with 10% off for one week,"friendly, clear about the saving"
+Low-spend budget,824,82,75,32859,10.0,1.2,1.9,store,Wine,Meat,Small welcome-back voucher of 5 MU on the next order,"simple, no pressure"
