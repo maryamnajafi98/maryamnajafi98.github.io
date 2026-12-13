@@ -14,6 +14,9 @@ Live site: https://maryamnajafi98.github.io
 7. Digital marketing funnel with GA4 and BigQuery (in progress)
 8. Fashion business and consumer research (own work, MSc thesis in progress)
 9. Automated budget variance report with AI (n8n workflow + AI summary)
+10. Marketing analytics with an AI summary (food & wine retailer, Kaggle data)
+11. Customer segmentation and campaign response prediction
+12. Personalised campaign emails with n8n and AI
 
 Data files, models and the n8n workflow are in `projects/`. Sources are linked inside each case study.
 
